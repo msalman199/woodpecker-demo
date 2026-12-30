@@ -20,3 +20,4 @@ This is a sample project demonstrating basic Woodpecker CI pipeline functionalit
 
 ## Usage
 The pipeline automatically triggers on code commits and executes all defined steps.
+# Pipeline Test
