@@ -3,7 +3,7 @@ when:
 
 steps:
   - name: setup
-    image: alpine:latest
+    image: alpine:3.20
     commands:
       - echo "=== Pipeline Setup ==="
       - echo "Timestamp: $(date)"
@@ -13,124 +13,126 @@ steps:
       - apk add --no-cache git curl
 
   - name: debug-env
-    image: alpine:latest
+    image: alpine:3.20
+    depends_on: [setup]
     commands:
       - env | grep CI_ | sort
       - echo "Pipeline number: $${CI_PIPELINE_NUMBER:-Not set}"
       - echo "Commit SHA: $${CI_COMMIT_SHA:-Not set}"
-    depends_on: [setup]
 
   - name: lint
-    image: node:16-alpine
+    image: node:16.20.0-alpine
+    depends_on: [setup]
+    when:
+      - branch: [main, master, develop, feature/*]
     commands:
       - echo "=== Code Quality Check ==="
       - npm init -y
       - echo "Running linting checks..."
       - echo "Checking JavaScript syntax..."
       - node -c app.js && echo "Syntax check passed" || echo "Syntax check failed"
-    depends_on: [setup]
-    when:
-      branch: [main, master, develop, feature/*]
 
   - name: build-dev
-    image: node:16-alpine
+    image: node:16.20.0-alpine
+    depends_on: [setup]
+    when:
+      - branch: [develop, feature/*]
     commands:
       - echo "=== Development Build ==="
       - echo "Building for development environment"
       - npm install --include=dev
       - echo "Development build completed"
-    depends_on: [setup]
-    when:
-      branch: [develop, feature/*]
 
   - name: build-prod
-    image: node:16-alpine
+    image: node:16.20.0-alpine
+    depends_on: [setup]
+    when:
+      - branch: [main, master]
     commands:
       - echo "=== Production Build ==="
       - echo "Building for production environment"
       - npm install --omit=dev
       - echo "Optimizing for production..."
       - echo "Production build completed"
-    depends_on: [setup]
-    when:
-      branch: [main, master]
 
   - name: unit-tests
-    image: node:16-alpine
+    image: node:16.20.0-alpine
+    depends_on: [lint]
     commands:
       - echo "=== Unit Tests ==="
       - node app.js
       - echo "Unit tests completed successfully"
-    depends_on: [lint]
 
   - name: integration-tests
-    image: node:16-alpine
+    image: node:16.20.0-alpine
+    depends_on: [unit-tests]
+    when:
+      - branch: [main, master, develop]
     commands:
       - echo "=== Integration Tests ==="
       - echo "Running integration test suite..."
       - sleep 3
       - echo "Integration tests completed successfully"
-    depends_on: [unit-tests]
-    when:
-      branch: [main, master, develop]
 
   - name: security-audit
-    image: node:16-alpine
+    image: node:16.20.0-alpine
+    depends_on: [build-dev, build-prod]
     commands:
       - echo "=== Security Audit ==="
       - npm audit --audit-level=moderate || echo "Security audit completed with warnings"
       - echo "Checking for sensitive data..."
       - echo "Security audit completed"
-    depends_on: [build-dev, build-prod]
 
   - name: deploy-staging
-    image: alpine:latest
+    image: alpine:3.20
+    depends_on: [integration-tests, security-audit]
+    when:
+      - branch: [develop]
+        event: [push, pull_request]
     commands:
       - echo "=== Staging Deployment ==="
       - echo "Deploying to staging environment..."
       - echo "Application deployed to staging"
-    depends_on: [integration-tests, security-audit]
-    when:
-      branch: [develop]
 
   - name: deploy-production
-    image: alpine:latest
+    image: alpine:3.20
+    depends_on: [integration-tests, security-audit]
+    when:
+      - branch: [main, master]
+        event: [push, pull_request]
     commands:
       - echo "=== Production Deployment ==="
       - echo "Deploying to production environment..."
       - echo "Creating production artifacts..."
       - tar -czf production-${CI_COMMIT_SHA}.tar.gz app.js package.json
       - echo "Application deployed to production"
-    depends_on: [integration-tests, security-audit]
-    when:
-      branch: [main, master]
 
   - name: cleanup
-    image: alpine:latest
+    image: alpine:3.20
+    when:
+      - status: [success, failure]
     commands:
       - echo "=== Pipeline Cleanup ==="
       - echo "Cleaning up temporary files..."
       - echo "Cleanup completed"
-    when:
-      status: [success, failure]
 
   - name: notify-success
-    image: alpine:latest
+    image: alpine:3.20
+    depends_on: [deploy-staging, deploy-production]
+    when:
+      - status: [success]
     commands:
       - echo "=== Success Notification ==="
       - echo "Pipeline completed successfully!"
       - echo "Pipeline: ${CI_PIPELINE_NUMBER}"
       - echo "Commit: ${CI_COMMIT_SHA}"
-    depends_on: [deploy-staging, deploy-production]
-    when:
-      status: [success]
 
   - name: notify-failure
-    image: alpine:latest
+    image: alpine:3.20
+    when:
+      - status: [failure]
     commands:
       - echo "=== Failure Notification ==="
       - echo "Pipeline failed!"
       - echo "Please check the logs for details"
-    when:
-      status: [failure]
 
