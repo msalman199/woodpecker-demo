@@ -1,8 +1,8 @@
-# Enhanced Woodpecker CI Pipeline with Conditional Steps
+when:
+  - event: [push, pull_request, manual]
 
-pipeline:
-  # Environment setup
-  setup:
+steps:
+  - name: setup
     image: alpine:latest
     commands:
       - echo "=== Pipeline Setup ==="
@@ -12,8 +12,15 @@ pipeline:
       - echo "Author: ${CI_COMMIT_AUTHOR}"
       - apk add --no-cache git curl
 
-  # Code quality check
-  lint:
+  - name: debug-env
+    image: alpine:latest
+    commands:
+      - env | grep CI_ | sort
+      - echo "Pipeline number: $${CI_PIPELINE_NUMBER:-Not set}"
+      - echo "Commit SHA: $${CI_COMMIT_SHA:-Not set}"
+    depends_on: [setup]
+
+  - name: lint
     image: node:16-alpine
     commands:
       - echo "=== Code Quality Check ==="
@@ -21,33 +28,34 @@ pipeline:
       - echo "Running linting checks..."
       - echo "Checking JavaScript syntax..."
       - node -c app.js && echo "Syntax check passed" || echo "Syntax check failed"
+    depends_on: [setup]
     when:
       branch: [main, master, develop, feature/*]
 
-  # Build for different environments
-  build-dev:
+  - name: build-dev
     image: node:16-alpine
     commands:
       - echo "=== Development Build ==="
       - echo "Building for development environment"
-      - npm install --development
+      - npm install --include=dev
       - echo "Development build completed"
+    depends_on: [setup]
     when:
       branch: [develop, feature/*]
 
-  build-prod:
+  - name: build-prod
     image: node:16-alpine
     commands:
       - echo "=== Production Build ==="
       - echo "Building for production environment"
-      - npm install --production
+      - npm install --omit=dev
       - echo "Optimizing for production..."
       - echo "Production build completed"
+    depends_on: [setup]
     when:
       branch: [main, master]
 
-  # Comprehensive testing
-  unit-tests:
+  - name: unit-tests
     image: node:16-alpine
     commands:
       - echo "=== Unit Tests ==="
@@ -55,7 +63,7 @@ pipeline:
       - echo "Unit tests completed successfully"
     depends_on: [lint]
 
-  integration-tests:
+  - name: integration-tests
     image: node:16-alpine
     commands:
       - echo "=== Integration Tests ==="
@@ -66,8 +74,7 @@ pipeline:
     when:
       branch: [main, master, develop]
 
-  # Security and compliance
-  security-audit:
+  - name: security-audit
     image: node:16-alpine
     commands:
       - echo "=== Security Audit ==="
@@ -76,8 +83,7 @@ pipeline:
       - echo "Security audit completed"
     depends_on: [build-dev, build-prod]
 
-  # Deployment stages
-  deploy-staging:
+  - name: deploy-staging
     image: alpine:latest
     commands:
       - echo "=== Staging Deployment ==="
@@ -87,7 +93,7 @@ pipeline:
     when:
       branch: [develop]
 
-  deploy-production:
+  - name: deploy-production
     image: alpine:latest
     commands:
       - echo "=== Production Deployment ==="
@@ -99,8 +105,7 @@ pipeline:
     when:
       branch: [main, master]
 
-  # Cleanup and notification
-  cleanup:
+  - name: cleanup
     image: alpine:latest
     commands:
       - echo "=== Pipeline Cleanup ==="
@@ -109,18 +114,18 @@ pipeline:
     when:
       status: [success, failure]
 
-  notify-success:
+  - name: notify-success
     image: alpine:latest
     commands:
       - echo "=== Success Notification ==="
       - echo "Pipeline completed successfully!"
-      - echo "Build: ${CI_BUILD_NUMBER}"
+      - echo "Pipeline: ${CI_PIPELINE_NUMBER}"
       - echo "Commit: ${CI_COMMIT_SHA}"
     depends_on: [deploy-staging, deploy-production]
     when:
       status: [success]
 
-  notify-failure:
+  - name: notify-failure
     image: alpine:latest
     commands:
       - echo "=== Failure Notification ==="
@@ -128,3 +133,4 @@ pipeline:
       - echo "Please check the logs for details"
     when:
       status: [failure]
+
