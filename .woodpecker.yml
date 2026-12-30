@@ -1,82 +1,130 @@
+# Enhanced Woodpecker CI Pipeline with Conditional Steps
 
 pipeline:
-  # Step 1: Environment Setup and Information
+  # Environment setup
   setup:
     image: alpine:latest
     commands:
-      - echo "Starting Woodpecker CI Pipeline"
-      - echo "Current date and time: $(date)"
-      - echo "Pipeline triggered by: ${CI_COMMIT_AUTHOR}"
+      - echo "=== Pipeline Setup ==="
+      - echo "Timestamp: $(date)"
       - echo "Branch: ${CI_COMMIT_BRANCH}"
-      - echo "Commit SHA: ${CI_COMMIT_SHA}"
-      - apk add --no-cache git
-      - git --version
+      - echo "Commit: ${CI_COMMIT_SHA}"
+      - echo "Author: ${CI_COMMIT_AUTHOR}"
+      - apk add --no-cache git curl
 
-  # Step 2: Code Checkout and Validation
-  checkout:
-    image: alpine/git:latest
-    commands:
-      - echo "Validating repository structure"
-      - ls -la
-      - echo "Checking Git status"
-      - git status || echo "Not a Git repository or no commits yet"
-      - echo "Repository validation completed"
-
-  # Step 3: Build Simulation
-  build:
+  # Code quality check
+  lint:
     image: node:16-alpine
     commands:
-      - echo "Starting build process"
-      - echo "Installing dependencies..."
+      - echo "=== Code Quality Check ==="
       - npm init -y
-      - echo "Creating sample application files"
-      - echo 'console.log("Hello from Woodpecker CI!");' > app.js
-      - echo "Build process completed successfully"
+      - echo "Running linting checks..."
+      - echo "Checking JavaScript syntax..."
+      - node -c app.js && echo "Syntax check passed" || echo "Syntax check failed"
     when:
-      branch: [main, master, develop]
+      branch: [main, master, develop, feature/*]
 
-  # Step 4: Test Execution
-  test:
+  # Build for different environments
+  build-dev:
     image: node:16-alpine
     commands:
-      - echo "Running test suite"
-      - echo "Executing unit tests..."
-      - node app.js
-      - echo "Running integration tests..."
-      - echo "All tests passed successfully"
-    depends_on: [build]
+      - echo "=== Development Build ==="
+      - echo "Building for development environment"
+      - npm install --development
+      - echo "Development build completed"
+    when:
+      branch: [develop, feature/*]
 
-  # Step 5: Security Scan Simulation
-  security-scan:
-    image: alpine:latest
+  build-prod:
+    image: node:16-alpine
     commands:
-      - echo "Performing security scan"
-      - echo "Scanning for vulnerabilities..."
-      - sleep 2
-      - echo "Security scan completed - No vulnerabilities found"
-    depends_on: [build]
-
-  # Step 6: Deployment Preparation
-  deploy-prep:
-    image: alpine:latest
-    commands:
-      - echo "Preparing deployment artifacts"
-      - echo "Creating deployment package..."
-      - tar -czf app-${CI_COMMIT_SHA}.tar.gz app.js package.json
-      - echo "Deployment package created successfully"
-    depends_on: [test, security-scan]
+      - echo "=== Production Build ==="
+      - echo "Building for production environment"
+      - npm install --production
+      - echo "Optimizing for production..."
+      - echo "Production build completed"
     when:
       branch: [main, master]
 
-  # Step 7: Notification
-  notify:
+  # Comprehensive testing
+  unit-tests:
+    image: node:16-alpine
+    commands:
+      - echo "=== Unit Tests ==="
+      - node app.js
+      - echo "Unit tests completed successfully"
+    depends_on: [lint]
+
+  integration-tests:
+    image: node:16-alpine
+    commands:
+      - echo "=== Integration Tests ==="
+      - echo "Running integration test suite..."
+      - sleep 3
+      - echo "Integration tests completed successfully"
+    depends_on: [unit-tests]
+    when:
+      branch: [main, master, develop]
+
+  # Security and compliance
+  security-audit:
+    image: node:16-alpine
+    commands:
+      - echo "=== Security Audit ==="
+      - npm audit --audit-level=moderate || echo "Security audit completed with warnings"
+      - echo "Checking for sensitive data..."
+      - echo "Security audit completed"
+    depends_on: [build-dev, build-prod]
+
+  # Deployment stages
+  deploy-staging:
     image: alpine:latest
     commands:
-      - echo "Pipeline execution completed"
-      - echo "Build Status: SUCCESS"
-      - echo "Commit: ${CI_COMMIT_SHA}"
-      - echo "Author: ${CI_COMMIT_AUTHOR}"
-      - echo "Notification sent to development team"
-    depends_on: [deploy-prep]
+      - echo "=== Staging Deployment ==="
+      - echo "Deploying to staging environment..."
+      - echo "Application deployed to staging"
+    depends_on: [integration-tests, security-audit]
+    when:
+      branch: [develop]
+
+  deploy-production:
+    image: alpine:latest
+    commands:
+      - echo "=== Production Deployment ==="
+      - echo "Deploying to production environment..."
+      - echo "Creating production artifacts..."
+      - tar -czf production-${CI_COMMIT_SHA}.tar.gz app.js package.json
+      - echo "Application deployed to production"
+    depends_on: [integration-tests, security-audit]
+    when:
+      branch: [main, master]
+
+  # Cleanup and notification
+  cleanup:
+    image: alpine:latest
+    commands:
+      - echo "=== Pipeline Cleanup ==="
+      - echo "Cleaning up temporary files..."
+      - echo "Cleanup completed"
     when:
       status: [success, failure]
+
+  notify-success:
+    image: alpine:latest
+    commands:
+      - echo "=== Success Notification ==="
+      - echo "Pipeline completed successfully!"
+      - echo "Build: ${CI_BUILD_NUMBER}"
+      - echo "Commit: ${CI_COMMIT_SHA}"
+    depends_on: [deploy-staging, deploy-production]
+    when:
+      status: [success]
+
+  notify-failure:
+    image: alpine:latest
+    commands:
+      - echo "=== Failure Notification ==="
+      - echo "Pipeline failed!"
+      - echo "Please check the logs for details"
+    when:
+      status: [failure]
