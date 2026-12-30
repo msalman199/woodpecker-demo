@@ -1,0 +1,13 @@
+{
+  "name": "woodpecker-ci-demo",
+  "version": "1.0.0",
+  "description": "Demo application for Woodpecker CI pipeline",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "test": "node app.js"
+  },
+  "keywords": ["woodpecker", "ci", "demo"],
+  "author": "Lab Student",
+  "license": "MIT"
+}
